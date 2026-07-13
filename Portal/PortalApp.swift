@@ -2,31 +2,33 @@
 //  PortalApp.swift
 //  Portal
 //
-//  Created by Gleb on 13.07.2026.
+//  Casts an Android device screen to a window on the Mac.
 //
 
 import SwiftUI
-import SwiftData
+import AppKit
 
 @main
 struct PortalApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("Portal") {
             ContentView()
         }
-        .modelContainer(sharedModelContainer)
+        .windowResizability(.contentSize)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // macOS 26 (Tahoe) shrinks legacy .icns icons into a gray box. Drawing
+        // our own image into the Dock tile bypasses that and fills the tile.
+        guard let image = NSImage(named: "DockIcon") else { return }
+        let imageView = NSImageView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
+        imageView.image = image
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        NSApp.dockTile.contentView = imageView
+        NSApp.dockTile.display()
     }
 }

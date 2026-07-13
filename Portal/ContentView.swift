@@ -2,58 +2,127 @@
 //  ContentView.swift
 //  Portal
 //
-//  Created by Gleb on 13.07.2026.
-//
 
 import SwiftUI
-import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    @State private var caster = ScreenCaster()
 
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
-                    }
+        VStack(spacing: 20) {
+            header
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 14) {
+                    devicePicker
+                    Divider()
+                    options
                 }
-                .onDelete(perform: deleteItems)
+                .padding(6)
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-            .toolbar {
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
+
+            castButton
+            statusLine
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        .frame(width: 420, height: 380)
+        .onAppear { caster.refreshDevices() }
+    }
+
+    // MARK: Sections
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "rectangle.on.rectangle.angled")
+                .font(.system(size: 28))
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Portal").font(.title2.bold())
+                Text("Cast your Android screen to the Mac")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
-        } detail: {
-            Text("Select an item")
+            Spacer()
         }
     }
 
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
+    private var devicePicker: some View {
+        HStack(spacing: 8) {
+            Picker("Device", selection: Binding(
+                get: { caster.selectedSerial ?? "" },
+                set: { caster.selectedSerial = $0.isEmpty ? nil : $0 }
+            )) {
+                if caster.devices.isEmpty {
+                    Text("No devices found").tag("")
+                }
+                ForEach(caster.devices) { device in
+                    Text(device.label).tag(device.serial)
+                }
+            }
+            .disabled(caster.isCasting)
+
+            Button {
+                caster.refreshDevices()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .help("Refresh device list")
+            .disabled(caster.isCasting)
         }
     }
 
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
-            }
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Keep device awake while casting", isOn: $caster.stayAwake)
+            Toggle("Turn the device screen off", isOn: $caster.turnScreenOff)
+            Toggle("Open in fullscreen", isOn: $caster.fullscreen)
         }
+        .toggleStyle(.checkbox)
+        .disabled(caster.isCasting)
+    }
+
+    private var castButton: some View {
+        Button {
+            caster.toggle()
+        } label: {
+            Label(caster.isCasting ? "Stop Casting" : "Cast",
+                  systemImage: caster.isCasting ? "stop.fill" : "play.fill")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+        }
+        .controlSize(.large)
+        .buttonStyle(.borderedProminent)
+        .tint(caster.isCasting ? .red : .accentColor)
+        .keyboardShortcut(.defaultAction)
+        .disabled(!caster.toolsAvailable || caster.selectedSerial == nil)
+    }
+
+    @ViewBuilder
+    private var statusLine: some View {
+        switch caster.status {
+        case .casting:
+            Label("Casting — the mirror window is open.", systemImage: "dot.radiowaves.left.and.right")
+                .foregroundStyle(.green)
+        case .error(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .multilineTextAlignment(.leading)
+        case .idle:
+            Label(idleHint, systemImage: "info.circle")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var idleHint: String {
+        if !caster.toolsAvailable { return caster.toolStatus }
+        if caster.devices.isEmpty {
+            return "Connect a device with USB debugging on, then Refresh."
+        }
+        return "Press Cast to open the mirror window."
     }
 }
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
 }
