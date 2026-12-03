@@ -1,6 +1,6 @@
 # Portal
 
-Cast your Android device's screen to a window on your Mac.
+Cast your Android or iOS device's screen to a window on your Mac.
 
 Portal is a small native macOS app that mirrors an Android phone or tablet in a
 window — with touch and keyboard control back to the device. It's a friendly
@@ -16,7 +16,10 @@ with **no Homebrew, no Android SDK, and no setup**.
 
 - **One-click mirroring** — pick a connected device and press **Cast**.
 - **Full control** — tap, swipe, type, and use the phone from your Mac (via scrcpy).
-- **Live device list** — detects everything `adb` sees; refreshes on demand.
+- **iPhone & iPad mirroring** — plug in over USB and press **Cast**; no extra
+  tools needed (view-only, with device audio played on the Mac).
+- **Live device list** — detects everything `adb` sees plus USB-connected iOS
+  devices; refreshes on demand.
 - **Options** — keep the device awake, turn the device screen off while casting,
   or open the mirror in fullscreen.
 - **Self-contained** — release builds embed `adb`, `scrcpy`, `scrcpy-server`, and
@@ -29,6 +32,9 @@ with **no Homebrew, no Android SDK, and no setup**.
 - An Android device with **USB debugging** enabled (Settings → Developer options),
   connected over USB or `adb` Wi‑Fi. Approve the "Allow USB debugging?" prompt on
   the device the first time.
+- Or an iPhone/iPad connected over **USB**, unlocked, with "Trust This Computer"
+  accepted. macOS asks for **Camera** access on the first cast — that is the
+  permission iOS screen capture sits behind.
 
 **To build from source**
 - Xcode 26+ (macOS 26 SDK).
@@ -51,6 +57,10 @@ Portal locates the tools (preferring copies bundled inside the app, then system
 installs), lists devices with `adb devices`, and launches `scrcpy` for the
 selected serial. scrcpy handles screen capture, H.264 decoding, low-latency
 rendering, and input forwarding. See `Portal/ScreenCaster.swift`.
+
+iOS devices take a different, fully native path: over USB they expose their
+screen as a capture device (the mechanism QuickTime uses), which Portal shows in
+its own window via AVFoundation. See `Portal/IOSScreenCaster.swift`.
 
 ## Building
 
@@ -104,6 +114,7 @@ Portal/
   PortalApp.swift      App entry; sets a full-size Dock tile (macOS 26 workaround)
   ContentView.swift    UI: device picker, Cast/Stop, options
   ScreenCaster.swift   Tool discovery, device listing, scrcpy lifecycle
+  IOSScreenCaster.swift  iOS device listing + native capture window
   Assets.xcassets/     App icon + Dock tile image
 scripts/
   bundle_tools.sh      Embeds adb/scrcpy/dylibs and re-paths + signs them
@@ -114,6 +125,8 @@ scripts/
 
 - Mirroring is **display + control**, powered by scrcpy; latency is a few hundred
   ms — great for demos and using the device, not for fast gaming.
+- **iOS mirroring is view-only** (iOS has no way to send input back) and
+  **USB-only**. DRM-protected video shows as black.
 - On **macOS 26 (Tahoe)**, the system shrinks legacy `.icns` app icons into a gray
   box; Portal draws its own Dock tile at launch to compensate. The Finder/Launchpad
   icon still uses the legacy asset until the icon is migrated to Icon Composer's

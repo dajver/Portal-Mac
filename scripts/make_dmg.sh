@@ -36,11 +36,13 @@ if [ "$SIGN_ID" = "-" ]; then
   codesign --force --sign - "$APP"
 else
   # Hardened runtime + allow loading our own (Developer-ID-signed) dylibs.
+  # device.camera: iOS mirroring captures the device as an AVCaptureDevice.
   cat > "$ENTITLEMENTS" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <key>com.apple.security.device.camera</key><true/>
 </dict></plist>
 PLIST
   codesign --force --timestamp --options runtime \

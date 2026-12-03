@@ -4,16 +4,21 @@ Guidance for working in this repo. Keep it current when architecture changes.
 
 ## What this is
 
-Portal is a native macOS (SwiftUI) app that mirrors an Android screen in a window.
-It is a **front-end that drives `scrcpy` + `adb`** as subprocesses — it does not
-decode video itself.
+Portal is a native macOS (SwiftUI) app that mirrors an Android or iOS screen in a
+window. For Android it is a **front-end that drives `scrcpy` + `adb`** as
+subprocesses — it does not decode video itself. For iOS it captures the device
+natively through AVFoundation (view-only).
 
 ## Architecture
 
 - `Portal/ScreenCaster.swift` — the engine. Locates tools, lists devices
   (`adb devices -l`), and launches/stops `scrcpy` for the selected serial.
   `@MainActor @Observable`.
-- `Portal/ContentView.swift` — UI: device picker, Cast/Stop, option toggles.
+- `Portal/IOSScreenCaster.swift` — iOS engine. Enables CoreMediaIO screen-capture
+  devices, lists USB iPhones/iPads (muxed `AVCaptureDevice`s), and shows an
+  `AVCaptureVideoPreviewLayer` in its own `NSWindow`. `@MainActor @Observable`.
+- `Portal/ContentView.swift` — UI: one device picker over both engines (owns the
+  selection), Cast/Stop, per-platform option toggles.
 - `Portal/PortalApp.swift` — app entry; an `AppDelegate` sets a custom Dock tile.
 - `scripts/bundle_tools.sh` — embeds `adb`/`scrcpy`/dylibs into the `.app`.
 - `scripts/make_dmg.sh` — full build → bundle → sign → DMG (→ notarize) pipeline.
@@ -30,7 +35,8 @@ xcodebuild -project Portal.xcodeproj -scheme Portal -configuration Debug \
   -destination 'platform=macOS' build
 ```
 Run the built app from DerivedData, or open in Xcode. Testing a cast needs a real
-Android device with USB debugging (emulators throw a virtual-encoder error).
+Android device with USB debugging (emulators throw a virtual-encoder error), or a
+real iPhone/iPad over USB (unlocked, "Trust This Computer" accepted).
 
 ## Non-obvious gotchas
 
@@ -50,6 +56,12 @@ Android device with USB debugging (emulators throw a virtual-encoder error).
   unsigned binaries (`exit 137`). `bundle_tools.sh` re-signs everything after
   re-pathing; sign all bundled mach-o with **one** identity or library validation
   fails with a Team-ID mismatch.
+- **iOS mirroring sits behind the Camera permission.** It needs
+  `INFOPLIST_KEY_NSCameraUsageDescription` (pbxproj; without it the app is killed
+  on first cast) and, under hardened runtime, the `com.apple.security.device.camera`
+  entitlement (`make_dmg.sh`). iOS devices only appear after
+  `kCMIOHardwarePropertyAllowScreenCaptureDevices` is set, and asynchronously — the
+  list is driven by `AVCaptureDevice` connect/disconnect notifications.
 - **macOS 26 (Tahoe) icons:** the system shrinks legacy `.icns` icons into a gray
   box. The app icon PNG is a **full opaque square** (no baked rounding / padding —
   the OS masks it), and `AppDelegate` draws a rounded image into
